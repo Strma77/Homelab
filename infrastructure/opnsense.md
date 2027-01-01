@@ -15,7 +15,7 @@ ISP Router (192.168.100.1)
     │
     └── vmbr0 (192.168.100.0/24) — WAN/Users
         ├── Proxmox host (.10)
-        ├── Desktop/Laptop (DHCP)
+        ├── Desktop (.132), laptop (DHCP)
         │
         └── OPNsense WAN (.2)
             │
@@ -26,7 +26,8 @@ ISP Router (192.168.100.1)
             │
             └── vmbr2 — Lab (10.10.30.0/24)
                 ├── OPNsense Lab (.1)
-                └── Future SOC lab VMs
+                ├── jarvis LXC (.20, parked)
+                └── Sandbox box (.10, not cabled yet)
 ```
 
 ---
@@ -76,11 +77,20 @@ WAN gateway: `192.168.100.1` (ISP router)
 ### WAN Rules
 | Action | Source | Destination | Port | Description |
 |--------|--------|-------------|------|-------------|
-| Pass | `192.168.100.0/24` | WAN address | HTTPS (443) | Allow LAN access to OPNsense web UI |
-| Pass | `192.168.100.0/24` | WAN address | DNS (53) | Allow DNS to OPNsense |
-| Pass | `192.168.100.0/24` | LAN network | any | Allow Users to Services zone |
+| Pass | `192.168.100.0/24` | WAN address | TCP 443 | Allow LAN access to OPNsense web UI |
+| Pass | `192.168.100.0/24` | WAN address | TCP/UDP 53 | Allow DNS to OPNsense |
+| Pass | `192.168.100.0/24` | `10.10.20.0/24` | TCP `Services_Ports` | Users→Services allowed ports |
 
-> ⚠️ **TODO:** The "Allow Users to Services zone" rule currently allows `any` protocol. Should be tightened to specific ports only (22, 53, 80, 81, 443, 3001, 7575, 9443).
+`Services_Ports` alias: 22, 80, 81, 443, 3001, 7575, 8080, 8081, 9443, 13378.
+
+There is no WAN rule for the Lab zone, so Users can't open connections into it.
+
+### Destination NAT (port forward)
+| Interface | Source | Destination | Redirect to | Description |
+|-----------|--------|-------------|-------------|-------------|
+| WAN | `192.168.100.0/24` | WAN address, TCP 8080 | `10.10.20.50:8081` | Tablet/phone → taskboard |
+
+The tablet has no static route to the Services zone, so it opens the taskboard at `http://192.168.100.2:8080`.
 
 ### LAN (Services) Rules
 Default OPNsense rules: allow all outbound from LAN network. Services zone can reach the internet through NAT.
@@ -91,9 +101,7 @@ Default OPNsense rules: allow all outbound from LAN network. Services zone can r
 | Block | Lab network | LAN network | any | Block Lab from Services zone |
 | Pass | Lab network | any | any | Allow Lab outbound |
 
-Rule order matters — block rule is above the pass rule. Lab can reach the internet but cannot touch the Services zone.
-
-> ⚠️ **TODO:** Lab isolation is configured but not yet tested with a real VM on vmbr2.
+Rule order matters — block rule is above the pass rule. The Lab -> Services block has been tested from a real guest on vmbr2.
 
 ---
 
@@ -114,11 +122,14 @@ During initial setup, OPNsense's WAN interface kept getting a DHCP address (`.67
 Required two fixes: (1) uncheck "Block private networks" on WAN, (2) check "Disable reply-to on WAN rules" in Advanced settings. Without the reply-to fix, OPNsense routes reply packets through the gateway instead of directly back to the requesting client on the same subnet.
 
 ### NFS hang causing system freeze
-The NFS backup mount (`desktopbackup`) was configured with `hard` mount mode (default). When the desktop was off, any process touching the mount path hung indefinitely, eventually freezing Proxmox completely. Fixed by changing fstab to `soft,timeo=50,retrans=3,_netdev,nofail`.
+The NFS backup mount (`desktopbackup`) was configured with `hard` mount mode (default). When the desktop was off, any process touching the mount path hung indefinitely, eventually freezing Proxmox completely. First fixed by changing fstab to `soft,timeo=50,retrans=3,_netdev,nofail`. Since 2026-09-06 it is native PVE `nfs` storage with `soft`, with no fstab entry.
 
 ---
 
 ## History
+
+### 2026-09 to 2026-12 — Rules tightened
+Users -> Services cut from `any` to the `Services_Ports` alias. Taskboard port forward added. Lab -> Services block tested.
 
 ### 2026-08 — Deployment
 OPNsense 26.7 deployed as VM 102 with 3 NICs. WAN on vmbr0, Services on vmbr1, Lab on vmbr2. Docker VM and Pi-hole LXC migrated from flat `192.168.100.0/24` to Services zone `10.10.20.0/24`. DNS chain reconfigured through OPNsense Unbound forwarding to Pi-hole. Lab zone created with isolation rules.

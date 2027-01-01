@@ -19,7 +19,7 @@
 - App serves under base path **`/audiobookshelf`** (`ROUTER_BASE_PATH`). Root `/` will look broken — always include `/audiobookshelf`.
 - Remote access is via **Tailscale** (VM + phone on the same tailnet). No port-forwarding, no public exposure. Since it's used through the mobile app, no domain/NPM is needed.
 
-> An old NPM proxy host `audiobookshelf.home → audiobookshelf:80` exists but is unused — the local DNS record for `.home` never resolved, and the app-over-Tailscale workflow doesn't need it. Left in place, not relied on.
+> An old NPM proxy host `audiobookshelf.home → audiobookshelf:80` exists, and Pi-hole holds a matching record (`audiobookshelf.home` -> `10.10.20.50`). The app-over-Tailscale workflow doesn't need either. Left in place, not relied on.
 
 ---
 

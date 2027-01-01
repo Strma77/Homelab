@@ -11,7 +11,7 @@
 
 **What machine are you hardening?**
 
-- **Ubuntu Server VM** (like your Docker host at `10.10.20.50`): you already have a non-root user called `admin`. Skip straight to Step 1.
+- **Ubuntu Server VM** (like your Docker host at `10.10.20.50`): you already have a non-root user (`strma` on the Docker host). Skip straight to Step 1.
 - **Proxmox host** (like your Beelink at `192.168.100.10`): you only have `root` right now. You MUST create a non-root user first — go to Step 0.
 
 **What machine are you running commands FROM?**
