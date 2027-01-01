@@ -70,7 +70,7 @@ This is not a production environment. It is a learning-focused lab shaped by act
 All devices → ISP Router (.1) → OPNsense (.2, Unbound) → Pi-hole (10.10.20.53) → Cloudflare (1.1.1.1)
 ```
 
-Pi-hole filters ads/trackers at the DNS level. OPNsense's Unbound forwards to Pi-hole. **Known open issue:** ad-blocking currently leaks on some clients (DNS-blocking ceiling on first-party ads + a suspected client-side `1.1.1.1` fallback). See `services/pihole/Pihole.md`. Router DHCP pushes OPNsense as primary DNS to all clients.
+Pi-hole filters ads/trackers at the DNS level. OPNsense's Unbound forwards to Pi-hole. **Known open issue:** ad-blocking currently leaks on some clients (DNS-blocking ceiling on first-party ads + the router also handing out its own IPv6 DNS, which skips Pi-hole). See `services/pihole/Pihole.md`. Router DHCP pushes OPNsense as primary DNS to all clients.
 
 ### Live Services (Docker VM at `10.10.20.50`)
 
