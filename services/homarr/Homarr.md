@@ -53,13 +53,9 @@ Configuration is done through the web UI, not in files. The dashboard layout liv
 
 ### Configured tiles
 
-| Tile | URL |
-|------|-----|
-| Proxmox | `https://192.168.100.10:8006` |
-| Pi-hole | `http://10.10.20.53/admin` |
-| Uptime Kuma | `http://10.10.20.50:3001` |
-| NPM | `http://10.10.20.50:81` |
-| Audiobookshelf | `http://10.10.20.50:13378/audiobookshelf` |
+As of 2027-01-01: Proxmox, OPNsense, Home router, HP-Printer, NPM, Uptime Kuma, Roadmap, Pi-hole, Audiobookshelf.
+
+Not on the board: Taskboard and RepCount. Addresses for the web UIs are in `docs/ssh-access.md`.
 
 ---
 
