@@ -11,7 +11,7 @@ This document describes the hardware, virtualization platform, and network archi
 | Model | Beelink ME Mini |
 | CPU | Intel N150 (4C/4T, up to 3.6GHz burst) |
 | RAM | 16 GB LPDDR5 (soldered) |
-| Storage | 1 TB NVMe SSD |
+| Storage | 1 TB NVMe SSD (system) + 256 GB NVMe SSD (backups) |
 | Network | 2x Intel i226-V 2.5GbE |
 | Hypervisor | Proxmox VE 9.2 |
 | Host IP | `192.168.100.10` (vmbr0) |
@@ -19,14 +19,16 @@ This document describes the hardware, virtualization platform, and network archi
 | SSH | `ssh pve` → `admin@192.168.100.10` |
 
 ### Proxmox configuration
-- Repos: `pve-no-subscription` + Debian bookworm (`.sources` deb822 format)
-- Storage: `local` (ISOs, templates), `local-lvm` (VM/CT disks), `desktopbackup` (NFS from desktop HDD)
+- Base: Debian 13 (trixie). Repos: `pve-no-subscription` + Debian (`.sources` deb822 format)
+- Storage: `local` (ISOs, templates), `local-lvm` (VM/CT disks), `localbackup` (256 GB NVMe), `desktopbackup` (NFS from desktop HDD)
 - Bridges: `vmbr0` (physical NIC, WAN/Users), `vmbr1` (virtual, Services), `vmbr2` (virtual, Lab)
 - SSH hardened: key-only, fail2ban, UFW (22, 8006)
 - IOMMU: enabled (`intel_iommu=on` in GRUB)
 
 ### Backup storage
-Desktop HDD partition (`sda3`, NTFS, label "Glavni", ~1.2TB free) exported over NFS and consumed by Proxmox as **native `nfs` storage** `desktopbackup` (server `192.168.100.132`, export `/mnt/hdd/vm-backups/proxmox`, PVE mounts it at `/mnt/pve/desktopbackup`). PVE owns the mount lifecycle with `soft` options so the host never hangs when the desktop is off. Daily `vzdump` at 21:00, ZSTD, keep-last=3. Full detail in `scripts/backups.md` and `infrastructure/proxmox.md`.
+The main target is `localbackup`, the 256 GB NVMe in the Beelink (21:00 job). The desktop holds the second copy (21:30 job).
+
+Desktop HDD partition (`sda3`, NTFS, label "Glavni", ~1.2TB free) exported over NFS and consumed by Proxmox as **native `nfs` storage** `desktopbackup` (server `192.168.100.132`, export `/mnt/hdd/vm-backups/proxmox`, PVE mounts it at `/mnt/pve/desktopbackup`). PVE owns the mount lifecycle with `soft` options so the host never hangs when the desktop is off. Both jobs use ZSTD and keep-last=3. Full detail in `scripts/backups.md` and `infrastructure/proxmox.md`.
 
 > Converted from `dir`-type + fstab mount to native `nfs` on 2026-09-06 — the old `dir`+fstab combo caused a `mkdir: File exists` failure that silently killed backups.
 
@@ -62,9 +64,9 @@ Desktop HDD partition (`sda3`, NTFS, label "Glavni", ~1.2TB free) exported over 
 
 | Setting | Value |
 |---------|-------|
-| OS | Ubuntu Server 24.04.4 LTS |
+| OS | Ubuntu Server 24.04.5 LTS |
 | CPU | 2 cores (type: host) |
-| RAM | 7 GB (7168 MB) |
+| RAM | 4 GB (4096 MB) |
 | Disk | 200 GB VirtIO Block |
 | Network | VirtIO on vmbr1 (Services zone) |
 | IP | `10.10.20.50/24`, gateway `10.10.20.1` |
@@ -72,7 +74,7 @@ Desktop HDD partition (`sda3`, NTFS, label "Glavni", ~1.2TB free) exported over 
 | Guest Agent | qemu-guest-agent installed |
 | Boot order | 3 |
 
-SSH hardened: key-only, fail2ban, UFW (22, 53, 80, 81, 443, 3001, 7575, 8888, 9000, 9443)
+SSH hardened: key-only, fail2ban, UFW. Docker-published ports bypass UFW, so the OPNsense rules are what limits access to the services
 
 ---
 
@@ -93,6 +95,12 @@ DNS chain: devices → router (`192.168.100.1`) → OPNsense (`192.168.100.2`, U
 
 ---
 
+## CT 103 — jarvis (parked)
+
+Debian 13 LXC in the Lab zone (`10.10.30.20`), 2 cores, 4 GB RAM, 16 GB disk. Stopped, `onboot 0`, not backed up.
+
+---
+
 ## VM 900 — Ubuntu 24.04 Template
 
 Clean Ubuntu Server 24.04 with qemu-guest-agent, curl, git pre-installed. Machine-id truncated and SSH host keys removed for clean cloning. Clone and customize, don't start directly.
@@ -106,7 +114,9 @@ Clean Ubuntu Server 24.04 with qemu-guest-agent, curl, git pre-installed. Machin
 | CPU | Intel i5-3470 (Ivy Bridge, 4 cores) |
 | Board | Asus P8H61-I (mini-ITX, H61) |
 | RAM | 8 GB DDR3 (2x4GB) |
-| Storage | None — awaiting SSD |
+| OS | Proxmox VE (installed 2026-10) |
+| IP | `10.10.30.10` (Lab), not cabled yet |
+| Storage | Boot drive installed, still needs mounting screws |
 | PSU | Tracens Radix Eco 400W (not trusted unattended) |
 | Cost | €35 |
 | VT-x | Confirmed |
@@ -124,7 +134,8 @@ Session-only use. Fully separate from production by design.
 | GPU | RTX 2060 Super |
 | OS Disk | 500 GB NVMe |
 | Data Disk | 5.5 TB HDD (NFS backup source) |
-| OS | Ubuntu 25.10 |
+| OS | Ubuntu 26.04.1 LTS |
+| IP | `192.168.100.132` (DHCP binding) |
 
 Development/management workstation. SSH into Proxmox/VMs, browser access to services, Git workflow.
 
@@ -133,17 +144,14 @@ Development/management workstation. SSH into Proxmox/VMs, browser access to serv
 ## Network Architecture
 
 ```
-Living room                    WiFi                     Your room
-┌──────────┐                                    ┌──────────┐
-│ ISP      │ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~────── │ ZTE      │
-│ Router   │                                    │ Wireless │
-│ (.1)     │                                    │ Bridge   │
-│ DHCP DNS │                                    ├──────────┤
-│ →.2      │                                    │ Port 1 → Desktop
-└──────────┘                                    │ Port 2 → Beelink NIC1
-                                                │ Port 3 → free (sandbox)
-                                                └──────────┘
+ISP router (.1, DHCP, hands out .2 as DNS)
+    │ WiFi
+ZTE wireless bridge
+    ├── LAN 1 → Beelink nic0
+    └── LAN 2 → 5-port switch → Desktop, PS5
 ```
+
+Cabling detail: [physical-layer.md](physical-layer.md).
 
 ### IP Allocation
 
@@ -152,24 +160,28 @@ Living room                    WiFi                     Your room
 | ISP Router | `192.168.100.1` | WAN | — |
 | OPNsense WAN | `192.168.100.2` | WAN | vmbr0 |
 | Proxmox Host | `192.168.100.10` | WAN | vmbr0 |
-| Desktop | DHCP | WAN | — |
+| Desktop | `192.168.100.132` (DHCP binding) | WAN | — |
 | Laptop | DHCP | WAN | — |
 | OPNsense LAN | `10.10.20.1` | Services | vmbr1 |
 | Docker VM | `10.10.20.50` | Services | vmbr1 |
 | Pi-hole LXC | `10.10.20.53` | Services | vmbr1 |
 | OPNsense Lab | `10.10.30.1` | Lab | vmbr2 |
+| Sandbox | `10.10.30.10` (not cabled) | Lab | — |
+| jarvis LXC | `10.10.30.20` (parked) | Lab | vmbr2 |
 
 ### Firewall Rules Summary
 
 | From → To | Services | Lab | WAN/Internet |
 |-----------|----------|-----|--------------|
-| WAN/Users | ✅ specific ports + DNS | ❌ blocked | ✅ direct |
-| Services | — | ❌ blocked | ✅ via OPNsense NAT |
+| WAN/Users | ✅ `Services_Ports` only | ❌ no rule | ✅ direct |
+| Services | — | ✅ default LAN rule | ✅ via OPNsense NAT |
 | Lab | ❌ blocked | — | ✅ via OPNsense NAT |
+
+The exact rules are in [opnsense.md](../infrastructure/opnsense.md).
 
 ### Client Access
 
-Desktop and laptop need persistent static routes to reach Services and Lab zones:
+A client needs persistent static routes to reach Services and Lab zones:
 ```bash
 # Added via NetworkManager, survives reboots:
 nmcli connection modify "CONNECTION_NAME" +ipv4.routes "10.10.20.0/24 192.168.100.2"
@@ -194,5 +206,5 @@ Host docker
 - Single Proxmox host — all VMs/CTs share 16GB RAM
 - ISP router is unmanaged — no VLAN tagging at the physical level, all segmentation is virtual inside Proxmox
 - ZTE wireless bridge connects room to router via WiFi — all homelab traffic traverses this link
-- Backup storage requires desktop to be powered on (NFS dependency)
+- The second backup copy requires the desktop to be powered on (NFS dependency)
 - Household power rules — Beelink stays on, sandbox is session-only

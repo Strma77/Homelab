@@ -57,10 +57,9 @@ Configuration is done through the web UI, not in files. The dashboard layout liv
 |------|-----|
 | Proxmox | `https://192.168.100.10:8006` |
 | Pi-hole | `http://10.10.20.53/admin` |
-| Portainer | `https://10.10.20.50:9443` |
 | Uptime Kuma | `http://10.10.20.50:3001` |
 | NPM | `http://10.10.20.50:81` |
-| Audiobookshelf | `http://10.10.20.50:13378` |
+| Audiobookshelf | `http://10.10.20.50:13378/audiobookshelf` |
 
 ---
 

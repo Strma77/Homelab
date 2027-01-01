@@ -41,4 +41,4 @@ Only if steps 2-4 show everything physically connected and running, but it's sti
 
 ## Notes
 - OPNsense is **not** the house's internet gateway — the ZTE/A1 router is. Killing the Beelink only takes down lab services (Docker, Pi-hole, DNS chain), not household WiFi/internet.
-- The ZTE has 2 LAN ports + 1 WAN port. **Never plug a device into WAN** — that's the ISP uplink, not for clients. See `infrastructure/physical-layer.md` for the port map.
+- The ZTE has 2 LAN ports + 1 WAN port. **Never plug a device into WAN** — that's the ISP uplink, not for clients. See `docs/physical-layer.md` for the port map.

@@ -3,7 +3,7 @@
 **What:** Reverse proxy used to access homelab services by hostname instead of IP:port.
 **Why:** Solves the "which service was on which port?" problem and gives me a single place to manage routing, SSL, and access control later.
 **Where:** Container `nginx-manager` on the shared `homelab` Docker network, exposing ports `80`, `443`, and `81`.
-**Status:** Running. First proxy host (`audiobookshelf.home`) configured and working. SSL intentionally postponed.
+**Status:** Running. One proxy host (`audiobookshelf.home`) configured. SSL intentionally postponed.
 
 ---
 
@@ -13,7 +13,7 @@ Before NPM, every service was reached by IP and port:
 
 ```text
 10.10.20.50:13378
-10.10.20.50:3000
+10.10.20.50:7575
 10.10.20.50:8080
 ```
 
@@ -199,7 +199,7 @@ The hostname needs to resolve to the NPM host. Before Pi-hole was deployed, I us
 10.10.20.50 audiobookshelf.home
 ```
 
-Once Pi-hole is up, the record moves there and the hosts hack goes away.
+The record now lives in Pi-hole (`audiobookshelf.home` -> `10.10.20.50`), so the hosts entry is no longer needed.
 
 ---
 
@@ -239,29 +239,15 @@ Then:
 * Backend apps are unreachable except through NPM
 * NPM becomes the security boundary, not just a routing convenience
 
-### Status: implemented for Audiobookshelf (2026-06)
+### Status: not in use
 
-The pattern was applied to Audiobookshelf in June 2026:
+The pattern was applied to Audiobookshelf in June 2026 and reversed in September 2026. The localhost-only bind made the app unreachable from the phone after the move to Proxmox, so it now publishes `13378` on all interfaces.
 
-```text
-audiobookshelf
-   │
-   ▼
-127.0.0.1:13378  (loopback only — no LAN reachability)
-   │
-   ▼ via the homelab Docker network (container name lookup)
-   │
-NPM (port 80)
-   │
-   ▼
-Clients (hostname: audiobookshelf.home)
-```
+Today every service publishes its port directly, and NPM is a routing convenience, not a security boundary. What limits access from the home network is the `Services_Ports` rule on OPNsense. See `infrastructure/opnsense.md`.
 
-Result: external LAN access to Audiobookshelf is no longer possible by port. UFW's enforcement actually protects this service now — there's no Docker bypass to undermine it because Docker isn't binding to any externally-reachable interface. NPM is the genuine security boundary, not just a routing convenience.
+If the pattern comes back, leave the admin interfaces (NPM `:81`, Pi-hole's web UI) directly reachable as break-glass: when NPM or DNS is broken, you need a way in that doesn't depend on them.
 
-The pattern can be adopted incrementally for other user-facing services. Admin interfaces (NPM `:81`, Portainer `:9000`, Pi-hole `:8888`) are deliberately left directly accessible as break-glass — if NPM itself or the DNS layer is broken, you want to reach the admin UIs without depending on the broken thing. That's a deliberate trade-off, not an oversight.
-
-See `security/vm-hardening.md` for the per-service UFW + binding table.
+See `security/vm-hardening.md` for the Docker/UFW bypass.
 
 ---
 
@@ -291,14 +277,14 @@ Both containers on the same network:
 
 ```bash
 docker network inspect homelab --format '{{range .Containers}}{{.Name}} {{end}}'
-# expect: audiobookshelf nginx-manager
+# expect: audiobookshelf and nginx-manager in the list
 ```
 
 ---
 
 ## Backups
 
-`nginx-manager_data` is backed up daily. It holds:
+`nginx-manager_data` is inside VM 100, which is backed up nightly as a whole. It holds:
 
 * Proxy host definitions
 * SQLite database
@@ -306,7 +292,7 @@ docker network inspect homelab --format '{{range .Containers}}{{.Name}} {{end}}'
 * Nginx configuration
 * User accounts and settings
 
-Backup verification confirmed the presence of:
+The June 2026 backup check confirmed the presence of:
 
 ```text
 database.sqlite
@@ -315,7 +301,7 @@ proxy_host/
 proxy_host/1.conf
 ```
 
-`nginx-manager_CertStorage` is excluded — empty until SSL.
+`nginx-manager_CertStorage` is captured too, and empty until SSL.
 
 See `scripts/backups.md` for the backup implementation.
 
@@ -333,6 +319,9 @@ Not catastrophic — services are still reachable on their direct IP:port if NPM
 ---
 
 ## History
+
+### 2026-09 — Audiobookshelf no longer localhost-bound
+Port 13378 published on all interfaces again. See the status section above.
 
 ### 2026-06 — Initial deployment
 

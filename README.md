@@ -17,6 +17,12 @@ This is not a production environment. It is a learning-focused lab shaped by act
 
 ## Recent Changes
 
+- **2027-01:** Full audit of repo vs live machines. Docs corrected, RepCount added to Git, unused MySQL container removed
+- **2026-12:** Docker VM RAM cut from 7 GB to 4 GB
+- **2026-11:** Main backup target moved to a 256 GB NVMe inside the Beelink (`localbackup`), with the desktop NFS share as the second copy
+- **2026-11:** Taskboard added: a wall-tablet task board
+- **2026-10:** Proxmox installed on the sandbox box
+- **2026-09:** Portainer retired. Docker is managed with the CLI and Compose
 - **2026-08:** Network segmentation deployed — OPNsense VM routing between WAN/Users, Services, and Lab zones
 - **2026-08:** Docker VM and Pi-hole LXC migrated from flat network to Services zone (`10.10.20.0/24`)
 - **2026-08:** DNS chain reconfigured: devices → router → OPNsense (Unbound) → Pi-hole → upstream DNS
@@ -36,7 +42,7 @@ This is not a production environment. It is a learning-focused lab shaped by act
 
 ## Current State
 
-**Phase:** 1 — Infrastructure Migration *(network segmentation live, two exit checkpoints remaining)*
+**Phase:** 1 — Infrastructure Migration *(network segmentation live, Users -> Services limited to a port list, Lab -> Services block tested)*
 
 ### Infrastructure
 
@@ -46,8 +52,9 @@ This is not a production environment. It is a learning-focused lab shaped by act
 | **VM 102 (opnsense)** | Firewall/Router | All zones | WAN: `192.168.100.2`, LAN: `10.10.20.1`, Lab: `10.10.30.1` |
 | **VM 100 (docker-host)** | Docker services | Services | `10.10.20.50` |
 | **CT 101 (pihole)** | Network DNS | Services | `10.10.20.53` |
+| **CT 103 (jarvis)** | Parked, stopped | Lab | `10.10.30.20` |
 | **VM 900 (template)** | Ubuntu 24.04 template | — | — |
-| **Sandbox box** | Lab/learning | Not connected | Awaiting SSD |
+| **Sandbox box** | Proxmox lab machine | Lab, not cabled yet | `10.10.30.10` |
 
 ### Network Zones
 
@@ -55,7 +62,7 @@ This is not a production environment. It is a learning-focused lab shaped by act
 |------|--------|--------|---------|
 | WAN/Users | `192.168.100.0/24` | vmbr0 | ISP router, desktop, laptop, Proxmox management |
 | Services | `10.10.20.0/24` | vmbr1 | Docker VM, Pi-hole — production services |
-| Lab | `10.10.30.0/24` | vmbr2 | Isolated — SOC lab, testing, future sandbox |
+| Lab | `10.10.30.0/24` | vmbr2 | SOC lab, testing, future sandbox. Blocked from Services |
 
 ### DNS Chain
 
@@ -67,11 +74,15 @@ Pi-hole filters ads/trackers at the DNS level. OPNsense's Unbound forwards to Pi
 
 ### Live Services (Docker VM at `10.10.20.50`)
 
-- **Audiobookshelf** — audiobook server, localhost-bound (`:13378`), accessible via NPM reverse proxy
-- **Nginx Proxy Manager** — reverse proxy, routes by hostname, admin on `:81`
-- **Uptime Kuma** — 7 monitors + Telegram alerts covering all services, DNS, and an external sanity check (verify count/targets against live Kuma)
-- **Portainer** — visual Docker management UI on `:9443`
-- **Homarr** — dashboard landing page on `:7575`, links to all services
+| Service | Port | What it does |
+|---------|------|--------------|
+| **Nginx Proxy Manager** | 80, 443, 81 (admin) | Reverse proxy, routes by hostname |
+| **Uptime Kuma** | 3001 | 8 monitors + Telegram alerts |
+| **Homarr** | 7575 | Dashboard landing page |
+| **Roadmap** | 8080 | Static progress page |
+| **Taskboard** | 8081 | Wall-tablet task board, opened at `http://192.168.100.2:8080` |
+| **RepCount** | 8090 | Serves the RepCount APK and its version file over Tailscale |
+| **Audiobookshelf** | 13378 | Audiobook server, used from the mobile app over Tailscale |
 
 ### Standalone Services
 
@@ -82,7 +93,7 @@ Pi-hole filters ads/trackers at the DNS level. OPNsense's Unbound forwards to Pi
 ### Security
 
 - Proxmox host and Docker VM: SSH key-only auth, root login disabled, fail2ban, UFW
-- OPNsense firewall rules: Lab zone blocked from Services (configured, isolation untested). Lab can reach internet only. **WAN/Users -> Services is still `any` (open) — not yet restricted to specific ports.** See `infrastructure/opnsense.md`.
+- OPNsense firewall rules: Lab zone blocked from Services (tested). WAN/Users -> Services limited to the `Services_Ports` alias. See `infrastructure/opnsense.md`.
 - DNS filtered through Pi-hole for all network clients
 - IOMMU enabled for future PCI passthrough
 
@@ -93,27 +104,30 @@ Pi-hole filters ads/trackers at the DNS level. OPNsense's Unbound forwards to Pi
 ```
 homelab/
 ├── README.md
-├── .gitignore
 ├── docs/
-│   ├── TODO.md
+│   ├── network-binding.md
+│   ├── physical-layer.md
+│   ├── ssh-access.md
 │   ├── workstation-setup.md
 │   └── [network topology diagrams]
 ├── infrastructure/
+│   ├── network-recovery.md
 │   ├── opnsense.md
 │   └── proxmox.md
 ├── scripts/
-│   ├── backup-homelab.sh
+│   ├── backup-homelab.sh      (retired, kept for reference)
 │   └── backups.md
 ├── security/
 │   ├── vm-hardening.md
 │   └── soc-lab/
-│       ├── README.md
-│       └── [screenshots]
 └── services/
     ├── audiobookshelf/
-    ├── nginx-proxy-manager/
     ├── homarr/
-    ├── portainer/
+    ├── nginx-proxy-manager/
+    ├── pihole/                (doc only, runs as an LXC)
+    ├── repcount/
+    ├── roadmap/
+    ├── taskboard/
     └── uptime-kuma/
 ```
 
@@ -130,7 +144,7 @@ Source file: [docs/HomeLab-NetworkTopologyV4.excalidraw](docs/HomeLab-NetworkTop
 ## Services
 
 ### Audiobookshelf
-Self-hosted audiobook server. Bound to `127.0.0.1:13378` — only reachable through NPM reverse proxy.
+Self-hosted audiobook server on `:13378`, path `/audiobookshelf`. Published on all interfaces for LAN and Tailscale access.
 → [Audiobookshelf.md](services/audiobookshelf/Audiobookshelf.md)
 
 ### Nginx Proxy Manager
@@ -142,12 +156,8 @@ Network-wide DNS + ad-blocking. LXC container (CT 101) at `10.10.20.53`. DNS cha
 → [Pihole.md](services/pihole/Pihole.md)
 
 ### Uptime Kuma
-Monitoring + alerting. 8 monitors covering all services, DNS, and Proxmox. Telegram alerts.
+Monitoring + alerting. 8 monitors covering Proxmox, Pi-hole and four Docker services, plus Kuma itself. Telegram alerts.
 → [UptimeKuma.md](services/uptime-kuma/UptimeKuma.md)
-
-### Portainer
-Visual container management UI on `:9443`.
-→ [Portainer.md](services/portainer/Portainer.md)
 
 ### Homarr
 Dashboard landing page. All services linked from one URL at `:7575`.
@@ -156,6 +166,14 @@ Dashboard landing page. All services linked from one URL at `:7575`.
 ### Roadmap
 Self-hosted static roadmap/progress page (nginx) at `:8080`.
 → [Roadmap.md](services/roadmap/Roadmap.md)
+
+### Taskboard
+Small Flask + SQLite task board for a wall tablet, on `:8081`.
+→ [Taskboard.md](services/taskboard/Taskboard.md)
+
+### RepCount
+Static nginx server that hands out the RepCount APK, on `:8090`.
+→ [RepCount.md](services/repcount/RepCount.md)
 
 ### OPNsense
 Virtual firewall/router. Routes and filters traffic between WAN/Users, Services, and Lab zones.
@@ -171,7 +189,7 @@ Wazuh SIEM + Kali + Metasploitable2. Attack/detect loop verified with MITRE ATT&
 
 ### Proxmox Host (Beelink ME Mini)
 → [infrastructure/proxmox.md](infrastructure/proxmox.md)
-- **Hardware:** Intel N150, 16GB LPDDR5, 1TB NVMe, dual 2.5GbE
+- **Hardware:** Intel N150, 16GB LPDDR5, 1TB NVMe (system) + 256GB NVMe (backups), dual 2.5GbE
 - **Host IP:** `192.168.100.10`
 - **Web UI:** `https://192.168.100.10:8006`
 - **VT-x/VT-d:** Enabled
@@ -188,7 +206,7 @@ Wazuh SIEM + Kali + Metasploitable2. Attack/detect loop verified with MITRE ATT&
 → [opnsense.md](infrastructure/opnsense.md)
 
 ### Docker VM (VM 100)
-- **Specs:** 2 cores, 7GB RAM, 200GB disk, Ubuntu 24.04.4
+- **Specs:** 2 cores, 4GB RAM, 200GB disk, Ubuntu 24.04.5
 - **IP:** `10.10.20.50` on vmbr1 (Services zone)
 - **SSH:** `ssh docker` → `strma@10.10.20.50`
 - **Hardened:** key-only, fail2ban, UFW
@@ -199,7 +217,7 @@ Wazuh SIEM + Kali + Metasploitable2. Attack/detect loop verified with MITRE ATT&
 - **Web UI:** `http://10.10.20.53/admin`
 
 ### Sandbox Box (i5-3470)
-Disposable lab machine. €35, VT-x confirmed. Awaiting SSD.
+Disposable lab machine. €35, VT-x confirmed. Proxmox installed, not cabled yet.
 → [workstation-setup.md](docs/workstation-setup.md)
 
 ---
@@ -211,7 +229,7 @@ The repo is the source of truth, not the running services.
 - All edits happen on the host desktop in Git
 - Docker VM pulls to deploy (`git pull` + `docker compose up -d`)
 - Infrastructure-level changes (Proxmox, OPNsense, LXC) documented here even if not deployed via Git
-- Desktop and laptop have persistent static routes to Services (`10.10.20.0/24`) and Lab (`10.10.30.0/24`) via OPNsense (`192.168.100.2`)
+- The desktop has persistent static routes to Services (`10.10.20.0/24`) and Lab (`10.10.30.0/24`) via OPNsense (`192.168.100.2`)
 
 ---
 
@@ -234,7 +252,8 @@ Detailed phase checklists at [strma77.github.io](https://strma77.github.io/).
 ### Phase 0 — Foundation Hardening ✅ Complete
 ### Phase 1 — Infrastructure Migration (current)
 - **Done:** Proxmox, Docker VM, Pi-hole LXC, OPNsense, network segmentation, backups, templates
-- **Remaining:** Tighten firewall rules, test Lab isolation, update topology diagram
+- **Also done:** Users -> Services port list, Lab -> Services isolation test
+- **Remaining:** Update the topology diagram (V4 still shows Portainer and the old backup target)
 ### Phase 2 — Monitoring + Automation
 ### Phase 3 — Advanced Networking + DevOps
 ### Phase 4 — AI Integration + MLOps

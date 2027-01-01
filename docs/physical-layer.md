@@ -1,49 +1,46 @@
 # Physical Network Layer
 
-The virtual network (zones, VLANs, firewall rules) is documented in `infrastructure/opnsense.md`. This doc covers what the previous one didn't: physical cables and ports — the blind spot that turned a 10-second fix into an hour-long outage on 2026-09-15.
+The virtual network (zones, bridges, firewall rules) is documented in `infrastructure/opnsense.md`. This doc covers what the previous one didn't: physical cables and ports — the blind spot that turned a 10-second fix into an hour-long outage on 2026-09-15.
 
 ---
 
 ## Topology
 ```
-A1 router (WiFi: A1_113771079)
+A1 router (ZTE F8648P, .1)
 │ WiFi
 ▼
-ZTE bridge — 2× LAN, 1× WAN
-│ │
-LAN <?> LAN <?>
-│ │
-Beelink TP-Link/Dlinkgo switch
-(.10, nic0 uplink) (unmanaged, 5-port, €15)
-│ │
-Desktop PS5
-(.132) (wired)
+ZTE bridge (H3601P): 2x LAN, 1x WAN (leave empty)
+├── LAN 1 → Beelink (.10, nic0 uplink)
+└── LAN 2 → unmanaged 5-port switch
+             ├── Desktop (.132)
+             └── PS5 (wired)
 ```
 
 ## ZTE bridge
 
+- Model: ZTE H3601P.
 - **2 LAN ports** (labeled 1, 2) + **1 WAN port**.
 - **WAN is the uplink port — never plug a client device into it.** Doing so throws a WAN-fault (red light) because the ZTE expects an internet feed there, not a device. This was the root cause of the 2026-09-15 outage (PS5 plugged into WAN).
-- Connects to the **A1 router over WiFi** — the ZTE is a bridge, not the house's actual gateway. The A1 router is the real internet gateway and DHCP server for `192.168.100.0/24`.
-- LAN 1 → `<fill in: Beelink or switch>`
-- LAN 2 → `<fill in: the other one>`
+- Connects to the **A1 router (ZTE F8648P) over WiFi** — the ZTE is a bridge, not the house's actual gateway. The A1 router is the real internet gateway and DHCP server for `192.168.100.0/24`.
+- LAN 1 → Beelink `nic0`
+- LAN 2 → switch
 
 ## Beelink (Proxmox host)
 
 - Two physical NICs:
-  - **`nic0`** (MAC `78:55:36:07:26:8d`) — the uplink, bridged to `vmbr0`. This is the cable that matters. If this NIC shows `NO-CARRIER` in `ip link`, the Beelink has no network — check this cable first.
-  - **`nic1`** (MAC `78:55:36:07:26:8c`) — unused, not bridged.
-- Reserved at `192.168.100.10` via DHCP binding on the A1 router.
+  - **`nic0`** — the uplink, bridged to `vmbr0`. This is the cable that matters. If this NIC shows `NO-CARRIER` in `ip link`, the Beelink has no network — check this cable first.
+  - **`nic1`** — unused, not bridged.
+- Static `192.168.100.10` on `vmbr0`, also reserved via DHCP binding on the A1 router.
 
 ## Switch
 
 - Unmanaged 5-port gigabit switch (TP-Link LiteWave LS1005G or Dlinkgo, ~€15), added 2026-09-20 to expand past the ZTE's 2 LAN ports.
-- Plugged into ZTE LAN `<1 or 2>`.
+- Plugged into ZTE LAN 2.
 - Downstream: Desktop PC (wired), PS5 (wired).
 
 ## Desktop PC
 
-- Reserved at `192.168.100.132` via DHCP binding — this IP is the NFS server target for Proxmox backups (`desktopbackup` storage). If this drifts, backups silently fail (has happened twice: 2026-09-09, 2026-09-20).
+- Reserved at `192.168.100.132` via DHCP binding — this IP is the NFS server target for the second backup copy (`desktopbackup` storage). Before the binding, drift broke backups twice (2026-09-09, 2026-09-20).
 
 ## PS5
 
