@@ -51,3 +51,4 @@ venv/
 #===== Docker volume data
 docker-data/
 volumes/
+services/repcount/html/*.apk

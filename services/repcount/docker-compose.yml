@@ -1,0 +1,9 @@
+services:
+  repcount:
+    image: nginx:alpine
+    container_name: repcount
+    ports:
+      - "8090:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+    restart: unless-stopped
